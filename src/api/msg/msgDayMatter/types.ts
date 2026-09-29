@@ -154,6 +154,11 @@ export interface MsgDayMatterQuery extends PageQuery {
   userId?: string | number;
 
   /**
+   * 通知状态（pending, notified, expired, disabled）
+   */
+  notifyStatus?: string;
+
+  /**
    * 日期范围参数
    */
   params?: any;

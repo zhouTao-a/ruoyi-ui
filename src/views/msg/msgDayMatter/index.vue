@@ -17,6 +17,11 @@
                 <el-option v-for="user in userOptions" :key="user.id" :label="`${user.userName}（${user.userCode}）`" :value="user.id" />
               </el-select>
             </el-form-item>
+            <el-form-item label="通知状态" prop="notifyStatus">
+              <el-select style="width: 200px" v-model="queryParams.notifyStatus" placeholder="请选择通知状态" clearable>
+                <el-option v-for="dict in notify_status" :key="dict.value" :label="dict.label" :value="dict.value" />
+              </el-select>
+            </el-form-item>
             <el-form-item>
               <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
               <el-button icon="Refresh" @click="resetQuery">重置</el-button>
@@ -258,6 +263,7 @@ const data = reactive<PageData<MsgDayMatterForm, MsgDayMatterQuery>>({
     dayName: undefined,
     dayType: undefined,
     userId: undefined,
+    notifyStatus: 'pending',
     params: {}
   },
   rules: {
