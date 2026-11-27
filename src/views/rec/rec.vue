@@ -63,8 +63,14 @@
       <!-- 目标标签页（日期区域加专属类：date-goal） -->
       <transition name="tab-fade">
         <div v-show="activeTab === 'goals'" class="tab-pane goals-tab">
-          <!-- 新增：批量操作按钮（数据存在时显示） -->
-          <div class="batch-control" v-if="formattedGoals.length > 0">
+          <div class="goal-toolbar" v-if="formattedGoals.length > 0">
+            <div class="goal-view-switch">
+              <button type="button" class="batch-btn view-switch" :class="{ active: goalView === 'graph' }" @click="goalView = 'graph'">导图</button>
+              <button type="button" class="batch-btn view-switch" :class="{ active: goalView === 'list' }" @click="goalView = 'list'">列表</button>
+            </div>
+          </div>
+          <!-- 批量操作只留在列表，导图只负责看层级 -->
+          <div class="batch-control" v-if="goalView === 'list' && formattedGoals.length > 0">
             <button class="batch-btn expand-all" @click="batchToggleAllGoals(true)">全部展开</button>
             <button class="batch-btn collapse-all" @click="batchToggleAllGoals(false)">全部折叠</button>
             <label class="batch-check">
@@ -78,7 +84,8 @@
             <button class="batch-btn status-apply" @click="applyGoalStatus">修改状态</button>
           </div>
 
-          <div v-if="formattedGoals.length > 0" class="reports-list">
+          <GoalGraph v-if="goalView === 'graph' && activeTab === 'goals' && formattedGoals.length > 0" :goals="formattedGoals" />
+          <div v-if="goalView === 'list' && formattedGoals.length > 0" class="reports-list">
             <div v-for="goal in formattedGoals" :key="goal.id" class="report-item">
               <div class="report-header" @click.stop="toggleGoalDetails(goal.id)">
                 <input type="checkbox" class="item-check" :checked="isGoalSelected(goal.id)" @click.stop="toggleGoalSelect(goal)" />
@@ -363,7 +370,7 @@
               </div>
             </div>
           </div>
-          <div v-else class="empty-state">暂无目标数据</div>
+          <div v-if="formattedGoals.length === 0" class="empty-state">暂无目标数据</div>
         </div>
       </transition>
 
@@ -450,6 +457,7 @@ import { ElMessage } from 'element-plus';
 import { listRecReflection } from '@/api/rec/recReflection';
 import { listRecReport } from '@/api/rec/recReport';
 import { listRecGoal, batchUpdateRecGoalStatus } from '@/api/rec/recGoal';
+import GoalGraph from './GoalGraph.vue';
 import { listRecTask, batchUpdateRecTaskStatus } from '@/api/rec/recTask';
 import { getCurrentRecIntrospect } from '@/api/rec/recIntrospect';
 import { RecReportVO } from '@/api/rec/recReport/types';
@@ -492,6 +500,7 @@ const reports = ref<RecReportVO[]>([]);
 const tasks = ref<RecTaskVO[]>([]);
 const goals = ref<RecGoalVO[]>([]);
 const formattedGoals = ref<FormattedGoal[]>([]);
+const goalView = ref<'graph' | 'list'>('graph');
 
 const recRefParams = ref({ pageNum: 1, pageSize: 1, randomFlag: true });
 const pageQueryParams = ref({ pageNum: 1, pageSize: 10 });
@@ -524,7 +533,13 @@ const formatGoals = (goals: RecGoalVO[]): FormattedGoal[] => {
       };
       hasDeadLine = true;
 
-      if (goal.status === 'completed') {
+      if (goal.status === 'cancel') {
+        statusText = '已取消';
+        statusClass = 'status-cancel';
+      } else if (goal.status === 'paused') {
+        statusText = '暂停中';
+        statusClass = 'status-paused';
+      } else if (goal.status === 'completed') {
         statusText = '已完成';
         statusClass = 'status-completed';
       } else if (deadlineDate < currentDate) {
@@ -1311,6 +1326,26 @@ onUnmounted(() => {
 }
 
 /* ===================== 新增：批量操作按钮样式 ===================== */
+.goal-toolbar {
+  display: flex;
+  margin-bottom: 12px;
+}
+
+.goal-view-switch {
+  display: flex;
+  gap: 8px;
+}
+
+.view-switch {
+  background-color: #f4f4f5;
+  color: #606266;
+}
+
+.view-switch.active {
+  background-color: #409eff;
+  color: #fff;
+}
+
 .batch-control {
   display: flex;
   gap: 12px;

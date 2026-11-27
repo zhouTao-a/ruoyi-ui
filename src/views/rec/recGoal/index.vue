@@ -40,9 +40,15 @@
             <el-button type="primary" plain icon="Plus" @click="handleAdd()" v-hasPermi="['rec:recGoal:add']">新增</el-button>
           </el-col>
           <el-col :span="1.5">
-            <el-button type="info" plain icon="Sort" @click="handleToggleExpandAll">展开/折叠</el-button>
+            <el-button :type="goalView === 'graph' ? 'primary' : 'default'" plain @click="goalView = 'graph'">画布</el-button>
           </el-col>
           <el-col :span="1.5">
+            <el-button :type="goalView === 'list' ? 'primary' : 'default'" plain @click="goalView = 'list'">表格</el-button>
+          </el-col>
+          <el-col :span="1.5" v-if="goalView === 'list'">
+            <el-button type="info" plain icon="Sort" @click="handleToggleExpandAll">展开/折叠</el-button>
+          </el-col>
+          <el-col :span="1.5" v-if="goalView === 'list'">
             <el-button type="primary" plain icon="Finished" :disabled="multiple" @click="openBatchStatus" v-hasPermi="['rec:recGoal:edit']"
               >修改状态</el-button
             >
@@ -50,7 +56,37 @@
           <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
         </el-row>
       </template>
+      <div v-loading="loading" v-if="goalView === 'graph'" class="goal-canvas-panel">
+        <el-tree-select
+          v-model="canvasGoalId"
+          class="canvas-goal-select"
+          :data="recGoalList"
+          :props="{ value: 'id', label: 'title', children: 'children' }"
+          value-key="id"
+          placeholder="请选择一个目标，只展示这一支"
+          check-strictly
+          filterable
+          clearable
+          style="width: 360px; margin-bottom: 8px"
+        />
+        <div v-if="canvasPath.length" class="canvas-path">
+          <template v-for="(item, index) in canvasPath" :key="item.id">
+            <span v-if="index" class="canvas-path-sep">/</span>
+            <button
+              type="button"
+              class="canvas-path-item"
+              :class="{ current: String(item.id) === String(canvasGoalId) }"
+              @click="canvasGoalId = item.id"
+            >
+              {{ item.title }}
+            </button>
+          </template>
+        </div>
+        <goal-graph v-if="graphGoals.length" :goals="graphGoals" as-root rich drill fluid @focus="canvasGoalId = $event" />
+        <el-empty v-else-if="!loading" :description="recGoalList.length ? '请选择一个目标' : '暂无目标'" />
+      </div>
       <el-table
+        v-show="goalView === 'list'"
         ref="recGoalTableRef"
         v-loading="loading"
         :data="recGoalList"
@@ -186,7 +222,8 @@
 <script setup name="RecGoal" lang="ts">
 import { listRecGoal, getRecGoal, delRecGoal, addRecGoal, updateRecGoal, batchUpdateRecGoalStatus } from '@/api/rec/recGoal';
 import { RecGoalVO, RecGoalQuery, RecGoalForm } from '@/api/rec/recGoal/types';
-import { ref, reactive, toRefs, getCurrentInstance, onMounted, nextTick } from 'vue';
+import { ref, reactive, toRefs, getCurrentInstance, onMounted, nextTick, computed } from 'vue';
+import GoalGraph from '../GoalGraph.vue';
 import { ElInput } from 'element-plus';
 
 type RecGoalOption = {
@@ -198,6 +235,8 @@ type RecGoalOption = {
 const { proxy } = getCurrentInstance() as ComponentInternalInstance;
 
 const recGoalList = ref<RecGoalVO[]>([]);
+const goalView = ref<'graph' | 'list'>('graph');
+const canvasGoalId = ref<string | number>();
 const recGoalOptions = ref<RecGoalOption[]>([]);
 const buttonLoading = ref(false);
 const showSearch = ref(true);
@@ -273,6 +312,82 @@ const data = reactive<PageData<RecGoalForm, RecGoalQuery>>({
 
 const { queryParams, form, rules } = toRefs(data);
 
+const findPath = (goals: RecGoalVO[], id: string | number, trail: RecGoalVO[] = []): RecGoalVO[] | undefined => {
+  for (const goal of goals) {
+    const next = [...trail, goal];
+    if (String(goal.id) === String(id)) return next;
+    const child = goal.children?.length ? findPath(goal.children, id, next) : undefined;
+    if (child) return child;
+  }
+  return undefined;
+};
+
+const canvasPath = computed(() => {
+  if (canvasGoalId.value == null || canvasGoalId.value === '') return [];
+  return findPath(recGoalList.value, canvasGoalId.value) || [];
+});
+
+const findGoal = (goals: RecGoalVO[], id: string | number): RecGoalVO | undefined => {
+  for (const goal of goals) {
+    if (String(goal.id) === String(id)) return goal;
+    const child = goal.children?.length ? findGoal(goal.children, id) : undefined;
+    if (child) return child;
+  }
+  return undefined;
+};
+
+/** 画布只画选中的这一支，不把当前列表整棵树铺上去 */
+const graphGoals = computed(() => {
+  if (canvasGoalId.value == null || canvasGoalId.value === '') return [];
+  const goal = findGoal(recGoalList.value, canvasGoalId.value);
+  return goal ? formatGraphGoals([goal]) : [];
+});
+
+const formatGraphGoals = (goals: RecGoalVO[]) => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return (goals || []).map((goal) => {
+    const deadline = goal.deadLine ? new Date(String(goal.deadLine).replace(/-/g, '/')) : null;
+    const hasDeadLine = !!deadline && !Number.isNaN(deadline.getTime());
+    const stillOpen = goal.status === 'pending' || goal.status === 'in_progress';
+    const overdue = hasDeadLine && stillOpen && deadline! < today;
+    const dictLabel = task_status.value?.find((item: { value: string; label: string }) => item.value === goal.status)?.label;
+    let statusText = dictLabel || '待处理';
+    let statusClass = 'status-pending';
+    if (goal.status === 'cancel') {
+      statusText = dictLabel || '已取消';
+      statusClass = 'status-cancel';
+    } else if (goal.status === 'paused') {
+      statusText = dictLabel || '暂停中';
+      statusClass = 'status-paused';
+    } else if (goal.status === 'completed') {
+      statusText = dictLabel || '已完成';
+      statusClass = 'status-completed';
+    } else if (overdue) {
+      statusText = '已逾期';
+      statusClass = 'status-overdue';
+    } else if (goal.status === 'in_progress') {
+      statusText = dictLabel || '进行中';
+      statusClass = 'status-in-progress';
+    } else if (!hasDeadLine) {
+      statusText = '无截止日期';
+      statusClass = 'status-no-deadline';
+    }
+    return {
+      id: goal.id,
+      title: goal.title,
+      content: goal.content,
+      statusText,
+      statusClass,
+      hasDeadLine,
+      formattedDate: hasDeadLine
+        ? { year: deadline!.getFullYear(), month: `${deadline!.getMonth() + 1}月`, day: String(deadline!.getDate()) }
+        : undefined,
+      children: goal.children?.length ? formatGraphGoals(goal.children) : undefined
+    };
+  });
+};
+
 /** 查询目标列表 */
 const getList = async () => {
   loading.value = true;
@@ -283,6 +398,9 @@ const getList = async () => {
   if (data) {
     recGoalList.value = data;
     total.value = res.total;
+    if (canvasGoalId.value != null && !findGoal(data, canvasGoalId.value)) {
+      canvasGoalId.value = undefined;
+    }
     loading.value = false;
   }
 };
@@ -449,3 +567,37 @@ onMounted(() => {
 
 /* 使用common.scss中全部样式 */
 <style lang="scss" src="@/assets/styles/vue-column.scss" />
+<style scoped>
+.goal-canvas-panel {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 240px);
+  min-height: 520px;
+}
+
+.canvas-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.canvas-path-item {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: #409eff;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.canvas-path-item.current {
+  color: #303133;
+  cursor: default;
+}
+
+.canvas-path-sep {
+  color: #c0c4cc;
+}
+</style>
