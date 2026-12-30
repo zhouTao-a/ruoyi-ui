@@ -57,32 +57,32 @@ export interface RecGoalVO {
 
 export interface RecGoalForm extends BaseEntity {
   /**
-   * 主键ID
+   * 主键ID（新增时不传）
    */
-  id: string | number;
+  id?: string | number;
 
   /**
-   * 层级
+   * 层级（由后端按父级重算，前端不传）
    */
-  level: number;
+  level?: number;
 
   /**
-   * 顶层ID
+   * 顶层ID（由后端按父级重算，前端不传）
    */
-  topId: string | number;
+  topId?: string | number;
 
   /**
-   * 父目标
+   * 父目标，0 表示一级
    */
   parentId?: string | number;
 
   /**
-   * 标题
+   * 标题（唯一必填）
    */
   title?: string;
 
   /**
-   * 内容
+   * 内容（选填）
    */
   content?: string;
 

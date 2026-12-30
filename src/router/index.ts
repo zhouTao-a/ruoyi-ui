@@ -83,17 +83,8 @@ export const constantRoutes: RouteRecordRaw[] = [
         meta: { title: '个人中心', icon: 'user' }
       }
     ]
-  },
-  {
-    path: '/day-matter',
-    component: () => import('@/views/msg/msgDayMatter/dayMatter.vue'),
-    hidden: true
-  },
-  {
-    path: '/rec-total',
-    component: () => import('@/views/rec/rec.vue'),
-    hidden: true
   }
+  // 综合记录页 /rec-total 与纪念日页 /day-matter 暂时关闭前端访问（页面文件保留，需要时恢复路由即可）
 ];
 
 // 动态路由，基于用户权限动态去加载

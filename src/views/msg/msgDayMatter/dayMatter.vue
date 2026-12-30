@@ -51,7 +51,7 @@
           v-for="(item, index) in monthReminders"
           :key="index"
           class="reminder-detail-item"
-          @click="selectDay(item.isLunar ? lunarToSolar(item.lunarMonth, item.lunarDay, currentYear) : item.date)"
+          @click="selectDay(item.date)"
           style="cursor: pointer"
           :title="item.content"
         >
@@ -109,16 +109,9 @@ const getHoliday = (dateStr: string) => {
 };
 
 const formatDisplayDate = (item: any): string => {
-  if (item.isLunar) {
-    // 把农历转换为公历日期
-    const lunar = Lunar.fromYmd(currentYear.value, item.lunarMonth, item.lunarDay);
-    const solarDate = lunar.getSolar().toYmd();
-    const date = new Date(solarDate);
-    return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
-  } else {
-    const date = new Date(item.date);
-    return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
-  }
+  const date = new Date(String(item.date).replace(/-/g, '/'));
+  if (isNaN(date.getTime())) return '';
+  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
 };
 
 const getSolarTerm = (dateStr: string) => {
@@ -147,16 +140,8 @@ const hasReminder = (dateStr: string) => getReminders(dateStr).length > 0;
 
 const getReminders = (dateStr: string) => {
   const solar = formatDate(dateStr);
-  const date = new Date(dateStr);
-  if (isNaN(date.getTime())) return [];
-  const lunar = Lunar.fromDate(date);
-  return reminders.value.filter((r) => {
-    if (r.isLunar) {
-      return r.lunarMonth === lunar.getMonth() && r.lunarDay === lunar.getDay();
-    } else {
-      return r.date === solar;
-    }
-  });
+  // 直接用接口投影后的公历 date，避免农历跨年二次换算把腊月生日滤掉
+  return reminders.value.filter((r) => formatDate(r.date) === solar);
 };
 
 const reminderIcon = (type: string) =>
@@ -189,42 +174,18 @@ const selectDay = (dateStr: string) => {
 // 当前选中日期提醒
 const selectedReminders = computed(() => getReminders(selectedDate.value));
 
-// 计算当前月所有提醒事项（公历和农历都包含）
+// 本月提醒：直接用接口返回的公历 date
 const monthReminders = computed(() => {
-  const listWithDate = reminders.value.map((item) => {
-    let date: Date;
-
-    if (item.isLunar) {
-      const lunar = Lunar.fromYmd(currentYear.value, item.lunarMonth, item.lunarDay);
-      const solar = lunar.getSolar(); // { getYear(), getMonth(), getDay() }
-      date = new Date(`${solar.getYear()}-${solar.getMonth().toString().padStart(2, '0')}-${solar.getDay().toString().padStart(2, '0')}`);
-    } else {
-      date = new Date(item.date);
-    }
-
-    return { ...item, displayDate: date };
-  });
-
-  // 只保留本月数据
-  const filtered = listWithDate.filter((item) => {
-    const d = item.displayDate;
-    return d.getFullYear() === currentYear.value && d.getMonth() === currentMonth.value;
-  });
-
-  // 按照日期升序排序
-  return filtered.sort((a, b) => a.displayDate.getTime() - b.displayDate.getTime());
+  const y = currentYear.value;
+  const m = currentMonth.value;
+  return reminders.value
+    .map((item) => {
+      const date = new Date(String(item.date).replace(/-/g, '/'));
+      return { ...item, displayDate: date };
+    })
+    .filter((item) => !isNaN(item.displayDate.getTime()) && item.displayDate.getFullYear() === y && item.displayDate.getMonth() === m)
+    .sort((a, b) => a.displayDate.getTime() - b.displayDate.getTime());
 });
-
-// 简单农历转公历日期，默认使用当年
-const lunarToSolar = (lunarMonth: number, lunarDay: number, year: number) => {
-  try {
-    const lunar = Lunar.fromYmd(year, lunarMonth, lunarDay);
-    const solarDate = lunar.getSolar().toDate();
-    return formatDate(solarDate);
-  } catch {
-    return '';
-  }
-};
 
 const monthKey = (year: number, month: number) => `${year}-${month}`;
 
